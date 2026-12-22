@@ -45,11 +45,15 @@ export default defineConfig({
         // Precache woff2 (supported by every modern browser/iPad) and skip duplicate legacy .woff files
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,mjs,pdf,epub,txt}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/\.(?:mjs|js|css|pdf|epub|txt|png|svg|woff2)$/i],
       },
     }),
   ],
+  worker: {
+    format: 'es',
+  },
   build: {
-    target: 'es2022',
+    target: 'es2020',
     sourcemap: false,
     rollupOptions: {
       output: {

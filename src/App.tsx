@@ -154,10 +154,15 @@ export default function App() {
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (file) void openFile(file);
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    try {
+      if (file) await openFile(file);
+    } finally {
+      // Clear value AFTER reading completes so iPadOS Safari Files/iCloud Drive keeps the File handle valid
+      input.value = '';
+    }
   };
 
   return (
@@ -169,8 +174,8 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain"
-        onChange={handleFileChange}
-        className="hidden"
+        onChange={(e) => void handleFileChange(e)}
+        className="sr-only"
       />
 
       {!readerOpen && (

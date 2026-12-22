@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { Loader2, AlertTriangle } from 'lucide-react';
-import { ensurePdfWorker } from '../../lib/pdfWorker';
+import { isAbortPdfError, isPasswordPdfError, openPdfLoadingTask } from '../../lib/pdfWorker';
 import { usePrefsStore } from '../../store/usePrefsStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -161,7 +161,9 @@ const PdfPageSurface = memo(function PdfPageSurface({
         const baseVp = page.getViewport({ scale: 1 });
         const scale = width / baseVp.width;
         const vp = page.getViewport({ scale });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Clamp backing canvas area below iPad Safari's 16.7M px limit so zoomed pages never go blank
+        const maxDprForSafari = Math.sqrt(15_500_000 / Math.max(1, vp.width * vp.height));
+        const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDprForSafari));
 
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -370,7 +372,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   // Load PDF document & measure page 1 immediately (remaining sizes measured in parallel batches)
   useEffect(() => {
     let cancelled = false;
-    let loadingTask: ReturnType<ReturnType<typeof ensurePdfWorker>['getDocument']> | null = null;
+    let loadingTask: { destroy: () => Promise<void> } | null = null;
     restoredRef.current = false;
     textCacheRef.current.clear();
 
@@ -378,12 +380,10 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
       try {
         setLoading(true);
         setError(null);
-        const pdfjs = ensurePdfWorker();
-        const task = pdfjs.getDocument({ data: new Uint8Array(buffer.slice(0)) });
+        const { task, doc } = await openPdfLoadingTask(buffer);
         loadingTask = task;
-        const doc = await task.promise;
         if (cancelled) {
-          await task.destroy();
+          await task.destroy().catch(() => {});
           return;
         }
         setPdf(doc);
@@ -471,12 +471,13 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         }
         if (!cancelled) onTocLoaded(toc);
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to render this PDF. It may be corrupted or encrypted.',
-          );
+        if (!cancelled && !isAbortPdfError(err)) {
+          const message = isPasswordPdfError(err)
+            ? 'This PDF is password-protected. Unlock a copy in Files and try again.'
+            : err instanceof Error
+              ? `Unable to render this PDF (${err.message}).`
+              : 'Unable to render this PDF. It may be corrupted or encrypted.';
+          setError(message);
           setLoading(false);
         }
       }

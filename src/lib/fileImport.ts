@@ -32,21 +32,56 @@ function resolveZipPath(basePath: string, href: string): string {
   return parts.join('/');
 }
 
+function hasPdfSignature(buffer: ArrayBuffer): boolean {
+  const len = Math.min(buffer.byteLength, 1024);
+  if (len < 5) return false;
+  const bytes = new Uint8Array(buffer, 0, len);
+  // Look for "%PDF-" within the first 1 KB (per PDF spec)
+  for (let i = 0; i <= len - 5; i++) {
+    if (
+      bytes[i] === 0x25 && // %
+      bytes[i + 1] === 0x50 && // P
+      bytes[i + 2] === 0x44 && // D
+      bytes[i + 3] === 0x46 && // F
+      bytes[i + 4] === 0x2d // -
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
   title?: string;
   author?: string;
-  pageCount: number;
+  pageCount?: number;
   coverDataUrl?: string;
   wordEstimate?: number;
 }> {
-  const { ensurePdfWorker } = await import('./pdfWorker');
-  const pdfjs = ensurePdfWorker();
-  // Pass a copy so pdfjs worker transfer does not detach caller's buffer!
-  const copy = buffer.slice(0);
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(copy) });
+  if (!hasPdfSignature(buffer)) {
+    throw new BookImportError(
+      'damaged',
+      'This file does not start with a valid PDF header (%PDF-). Please check the file in Files.',
+    );
+  }
 
   try {
-    const pdf = await loadingTask.promise;
+    const { openPdfLoadingTask, isPasswordPdfError } = await import('./pdfWorker');
+    let opened: Awaited<ReturnType<typeof openPdfLoadingTask>>;
+    try {
+      opened = await openPdfLoadingTask(buffer);
+    } catch (err) {
+      if (isPasswordPdfError(err)) {
+        throw new BookImportError(
+          'encrypted',
+          'This PDF is password-protected. Folio keeps encryption intact and cannot open locked PDFs yet. Unlock a copy in Files and try again.',
+        );
+      }
+      // On iPad Safari, never block opening a valid PDF purely because cover thumbnail pre-parsing failed!
+      return {};
+    }
+
+    const { task, doc: pdf } = opened;
     const pageCount = pdf.numPages;
 
     let title: string | undefined;
@@ -66,17 +101,17 @@ async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
       const p1 = await pdf.getPage(1);
       const vp = p1.getViewport({ scale: 1 });
       const targetWidth = 340;
-      const scale = targetWidth / vp.width;
+      const scale = targetWidth / Math.max(1, vp.width);
       const scaledVp = p1.getViewport({ scale });
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(scaledVp.width);
-      canvas.height = Math.round(scaledVp.height);
+      canvas.width = Math.max(1, Math.round(scaledVp.width));
+      canvas.height = Math.max(1, Math.round(scaledVp.height));
       const ctx = canvas.getContext('2d');
       if (ctx) {
         await p1.render({ canvasContext: ctx, viewport: scaledVp, canvas }).promise;
         coverDataUrl = canvas.toDataURL('image/jpeg', 0.82);
       }
-      // Estimate word count lightly from page 1 & page 2
+      // Estimate word count lightly from page 1 & page 3
       const tc1 = await p1.getTextContent();
       const w1 = tc1.items
         .map((it) => ('str' in it ? it.str : ''))
@@ -98,24 +133,14 @@ async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
         wordEstimate = w1;
       }
     } catch {
-      // cover thumbnail optional
+      // cover thumbnail optional — still open the PDF cleanly!
     }
 
-    await loadingTask.destroy();
+    await task.destroy().catch(() => {});
     return { title, author, pageCount, coverDataUrl, wordEstimate };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const name = err instanceof Error ? err.name : '';
-    if (name === 'PasswordException' || /password|encrypted/i.test(msg)) {
-      throw new BookImportError(
-        'encrypted',
-        'This PDF is password-protected. Folio keeps encryption intact and cannot open locked PDFs yet. Unlock a copy in Files and try again.',
-      );
-    }
-    throw new BookImportError(
-      'damaged',
-      'This PDF appears damaged or unreadable. Your current book has been kept safely open.',
-    );
+  } catch (err) {
+    if (err instanceof BookImportError) throw err;
+    return {};
   }
 }
 
