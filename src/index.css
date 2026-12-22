@@ -1,0 +1,531 @@
+@import "tailwindcss";
+
+/* Bind Tailwind dark: variant to Folio's active reading theme, not only OS preference */
+@custom-variant dark (&:where([data-dark="true"], [data-dark="true"] *));
+
+/* Motion & theme tokens — matching Apple fluid craft & Emil design engineering */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --reader-bg: #ffffff;
+  --reader-text: #222222;
+  --app-bg: #f7f5f0;
+  --app-surface: #ffffff;
+  --chrome-bg: rgba(247, 245, 240, 0.84);
+  --chrome-text: #1a1c1e;
+  --app-muted: #66635c;
+  --app-border: rgba(28, 25, 23, 0.09);
+  --app-accent: #155b51;
+  --app-accent-soft: rgba(21, 91, 81, 0.1);
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", "Literata", Georgia, serif;
+  --font-reading: Georgia, "Times New Roman", serif;
+}
+
+/* Mobile-native baseline — inside @layer base so Tailwind utilities override cleanly */
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    background-color: var(--app-bg);
+    color: var(--chrome-text);
+    font-family: var(--font-ui);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+    background-color: var(--app-bg);
+    color: var(--chrome-text);
+    transition: background-color 280ms ease, color 280ms ease;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  /* Prevent iOS Safari input auto-zoom on touch without hurting crisp desktop sizing */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
+  /* Instant tap response & prevent accidental text selection on UI chrome only */
+  button,
+  a,
+  [role="button"],
+  .tappable {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"],
+  .ui-chrome,
+  .chip,
+  .tab {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* Exact PDF night mode class from spec (applied strictly to rendered PDF page canvas) */
+.pdf-dark-mode {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* PDF text layer alignment for clean text selection & in-book search */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  opacity: 1;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(21, 91, 81, 0.28);
+}
+
+/* Subtle paper grain overlay for covers & welcome background */
+.paper-grain {
+  background-image: radial-gradient(rgba(28, 25, 23, 0.03) 0.65px, transparent 0.65px);
+  background-size: 14px 14px;
+}
+
+html[data-dark="true"] .paper-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 0.65px, transparent 0.65px);
+}
+
+/* Frosted Apple-grade translucent material */
+.glass-chrome {
+  background: var(--chrome-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--app-border);
+  box-shadow:
+    0 12px 34px -12px rgba(0, 0, 0, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.24) inset;
+}
+
+html[data-dark="true"] .glass-chrome {
+  box-shadow:
+    0 14px 40px -12px rgba(0, 0, 0, 0.56),
+    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+}
+
+.glass-bar {
+  background: var(--chrome-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--app-border);
+}
+
+/* Tactile button press feedback */
+.press-scale {
+  transition:
+    transform 130ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.press-scale:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Gate hover effects behind capability media query (prevents sticky hover on iPad touch!) */
+@media (hover: hover) and (pointer: fine) {
+  .book-card-lift {
+    transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+  }
+  .book-card-group:hover .book-card-lift {
+    transform: translateY(-4px);
+    box-shadow:
+      0 20px 36px -14px rgba(0, 0, 0, 0.28),
+      0 6px 14px -6px rgba(0, 0, 0, 0.14);
+  }
+  .hover-surface:hover {
+    background-color: var(--app-accent-soft);
+  }
+  .hover-subtle:hover {
+    background-color: rgba(127, 127, 127, 0.1);
+  }
+}
+
+/* Inner scrollable panels stop scroll chaining */
+.scroll-contain {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Editorial typography utilities */
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Realistic book cover depth (spine groove + stacked page thickness) */
+.book-object {
+  position: relative;
+  border-radius: 3px 8px 8px 3px;
+  box-shadow:
+    -1px 0 0 rgba(255, 255, 255, 0.12) inset,
+    6px 0 10px -8px rgba(0, 0, 0, 0.55) inset,
+    0 12px 26px -12px rgba(0, 0, 0, 0.28),
+    0 3px 8px -3px rgba(0, 0, 0, 0.14);
+}
+
+.book-object::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6%;
+  width: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.22),
+    rgba(255, 255, 255, 0.14)
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+.book-object-pages {
+  position: relative;
+}
+
+.book-object-pages::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -5px;
+  width: 5px;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(
+    90deg,
+    #ebe6da 0px,
+    #ebe6da 1px,
+    #cfc8b8 1.5px,
+    #f6f2e9 2.5px
+  );
+  box-shadow: 2px 4px 10px -3px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Cloth cover woven sheen */
+.cloth-cover {
+  background-image:
+    radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.14), transparent 52%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%, rgba(0, 0, 0, 0.22) 100%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.03) 0px, transparent 1px, transparent 3px);
+}
+
+/* Realistic open physical book spread styling (spine crease + stacked outer page edges) */
+.book-spread-stage {
+  perspective: 2200px;
+  perspective-origin: 50% 48%;
+}
+
+.book-spread-board {
+  position: relative;
+  border-radius: 10px;
+  box-shadow:
+    0 34px 72px -28px rgba(0, 0, 0, 0.34),
+    0 12px 26px -12px rgba(0, 0, 0, 0.18),
+    0 1px 0 rgba(255, 255, 255, 0.25) inset;
+}
+
+html[data-dark="true"] .book-spread-board {
+  box-shadow:
+    0 36px 80px -24px rgba(0, 0, 0, 0.72),
+    0 12px 28px -10px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Stacked page block edges on left & right sides of open hardcover book */
+.book-spread-edges::before,
+.book-spread-edges::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 7px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.book-spread-edges::before {
+  left: -7px;
+  border-radius: 3px 0 0 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #d4cec1 0px,
+    #efeae0 1.4px,
+    #cfc8b8 2.4px,
+    #f6f2e9 3.5px
+  );
+  box-shadow: -3px 6px 14px -4px rgba(0, 0, 0, 0.22);
+}
+
+.book-spread-edges::after {
+  right: -7px;
+  border-radius: 0 3px 3px 0;
+  background: repeating-linear-gradient(
+    90deg,
+    #f6f2e9 0px,
+    #cfc8b8 1.2px,
+    #efeae0 2.2px,
+    #d4cec1 3.5px
+  );
+  box-shadow: 3px 6px 14px -4px rgba(0, 0, 0, 0.22);
+}
+
+html[data-dark="true"] .book-spread-edges::before,
+html[data-dark="true"] .book-spread-edges::after {
+  background: repeating-linear-gradient(
+    90deg,
+    #242220 0px,
+    #34312d 1.4px,
+    #1f1d1b 2.4px,
+    #2d2a27 3.5px
+  );
+}
+
+/* Center spine gutter crease shading */
+.book-spine-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 58px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.055) 28%,
+    rgba(0, 0, 0, 0.145) 47%,
+    rgba(0, 0, 0, 0.24) 50%,
+    rgba(0, 0, 0, 0.11) 53%,
+    rgba(0, 0, 0, 0.035) 72%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 25;
+}
+
+html[data-dark="true"] .book-spine-gutter {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.22) 28%,
+    rgba(0, 0, 0, 0.45) 47%,
+    rgba(0, 0, 0, 0.62) 50%,
+    rgba(0, 0, 0, 0.36) 53%,
+    rgba(0, 0, 0, 0.14) 72%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+/* Subtle glossy highlight arc on a real turning paper leaf */
+.flip-leaf-3d {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Range scrubber styled cleanly */
+input[type="range"].folio-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].folio-scrubber::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.24);
+}
+
+input[type="range"].folio-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: var(--app-accent);
+  border: 2px solid var(--app-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 140ms var(--ease-out);
+}
+
+input[type="range"].folio-scrubber:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+input[type="range"].folio-scrubber::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.24);
+}
+
+input[type="range"].folio-scrubber::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--app-accent);
+  border: 2px solid var(--app-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* Origin-aware popover enter/exit transitions */
+@keyframes folioPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.popover-enter {
+  animation: folioPopIn 180ms var(--ease-out) both;
+}
+
+@keyframes folioModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-enter {
+  animation: folioModalIn 220ms var(--ease-out) both;
+}
+
+@keyframes folioFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes folioStaggerUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-card {
+  animation: folioStaggerUp 300ms var(--ease-out) both;
+}
+
+/* Accessibility: respect reduced motion, transparency, and high contrast */
+@media (prefers-reduced-motion: reduce) {
+  .stagger-card,
+  .popover-enter,
+  .modal-enter {
+    animation-name: folioFadeIn;
+    animation-duration: 160ms;
+    transform: none !important;
+  }
+  .press-scale:active:not(:disabled) {
+    transform: none;
+  }
+  .book-card-lift {
+    transition: opacity 150ms ease;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-chrome,
+  .glass-bar {
+    background: var(--app-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass-chrome,
+  .glass-bar {
+    background: var(--app-surface);
+    border-color: currentColor;
+  }
+}
+
+/* Safe area helper classes */
+.safe-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.safe-bottom {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.safe-px {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}

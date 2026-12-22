@@ -1,0 +1,33 @@
+Letters from a Quiet Study
+By Elena Vance
+
+I. On Lighting the Desk
+
+Before opening a book in the evening, lower the overhead glare and leave one small lamp angled toward the wall. Direct brightness flattens paper; soft reflected light restores the grain of the page and gives tired eyes a gentle horizon.
+
+The same principle governs reading on glass. Pure white luminance at midnight feels harsh not because of the words, but because the room around the words has fallen dark. Switch this reader to Warm night or Sepia when the afternoon fades, and notice how the shoulders relax within a single paragraph.
+
+Every book asks a small favor: set the pace down by half.
+
+
+II. Why Plain Text Endures
+
+Of all the formats invented for human writing, plain text may outlast the rest. No proprietary renderer holds it hostage; no hidden script runs behind the margins; no external tracking image calls home when you open a chapter.
+
+When Folio displays a TXT file, every character is rendered safely as plain text with preserved paragraph breaks and full access to the same typographic controls built for reflowable EPUB chapters. Try Georgia at 20px with a line height of 1.8 — generous leading turns humble plain text into a calm, bookish edition.
+
+Return tomorrow and your exact character offset brings you right back to this line.
+
+
+III. Marginalia as a Second Brain
+
+Never trust memory to hold onto the sharpest sentences you meet. Select a line that resonates, mark it in soft amber or sage, and write one honest sentence explaining why it stopped you. Years later, reading your own marginalia feels like finding postcards sent from an earlier version of yourself.
+
+Export a JSON backup whenever you want to archive your notes alongside your personal files. Knowledge belongs to the person who spent the evening thinking it through.
+
+
+IV. The Discipline of One Chapter
+
+It is tempting to hoard fifty PDFs and bounce across seven tabs in search of novelty. Far better to choose one modest volume, silence the alerts, and finish two unbroken chapters before morning. Depth compounds quietly while distraction leaves no residue behind.
+
+Rest the book beside the lamp. Tomorrow's passage will be waiting exactly where you left it.
