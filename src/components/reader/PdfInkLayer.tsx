@@ -19,6 +19,18 @@ interface PdfInkLayerProps {
   onEraseStroke: (id: string) => void;
 }
 
+function safeDpr(w: number, h: number): number {
+  const area = Math.max(1, w * h);
+  const maxDpr = Math.sqrt(4_500_000 / area);
+  return Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDpr));
+}
+
+function releaseCanvas(canvas: HTMLCanvasElement | null): void {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Pick<InkStrokeRecord, 'tool' | 'color' | 'width' | 'points'>,
@@ -34,7 +46,6 @@ function drawStroke(
   ctx.strokeStyle = stroke.color;
 
   if (stroke.tool === 'highlighter') {
-    // Use 'screen' on dark inverted PDFs so highlights stay luminous instead of disappearing
     ctx.globalAlpha = nightInvert ? 0.36 : 0.34;
     ctx.globalCompositeOperation = nightInvert ? 'screen' : 'multiply';
   } else {
@@ -75,10 +86,9 @@ function drawStroke(
 }
 
 /**
- * Dual-canvas ink overlay:
- * - committedRef paints saved strokes ONLY when strokes/size/theme change
- * - liveRef paints ONLY the in-progress Apple Pencil stroke on pointermove
- * Keeps ink silky at 120Hz even with hundreds of strokes on a page.
+ * Memory-safe dual-canvas ink overlay for iPadOS Safari:
+ * - Zero <canvas> elements mounted unless the page actually has strokes or ink mode is active!
+ * - Explicitly zeroes backing stores on unmount so WebKit reclaims GPU memory immediately.
  */
 export function PdfInkLayer({
   width,
@@ -97,9 +107,11 @@ export function PdfInkLayer({
   const draftRef = useRef<InkPoint[] | null>(null);
   const pointerIdRef = useRef<number | null>(null);
 
+  const hasStrokes = strokes.length > 0;
+
   const setupCanvas = (canvas: HTMLCanvasElement | null, w: number, h: number) => {
     if (!canvas || w <= 0 || h <= 0) return null;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = safeDpr(w, h);
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -112,21 +124,33 @@ export function PdfInkLayer({
     return ctx;
   };
 
-  // Repaint saved strokes only when committed data or dimensions change
+  // Repaint saved strokes only when page actually has strokes
   useEffect(() => {
-    const ctx = setupCanvas(committedRef.current, width, height);
+    const canvas = committedRef.current;
+    if (!hasStrokes) {
+      releaseCanvas(canvas);
+      return;
+    }
+    const ctx = setupCanvas(canvas, width, height);
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
     for (const s of strokes) {
       drawStroke(ctx, s, width, height, nightInvert);
     }
-  }, [width, height, strokes, nightInvert]);
+    return () => releaseCanvas(canvas);
+  }, [hasStrokes, width, height, strokes, nightInvert]);
 
-  // Keep live canvas sized cleanly
+  // Size live canvas only while actively drawing with Apple Pencil / pointer
   useEffect(() => {
-    const ctx = setupCanvas(liveRef.current, width, height);
+    const canvas = liveRef.current;
+    if (!active) {
+      releaseCanvas(canvas);
+      return;
+    }
+    const ctx = setupCanvas(canvas, width, height);
     ctx?.clearRect(0, 0, width, height);
-  }, [width, height]);
+    return () => releaseCanvas(canvas);
+  }, [active, width, height]);
 
   const redrawLive = useCallback(() => {
     const ctx = setupCanvas(liveRef.current, width, height);
@@ -217,27 +241,34 @@ export function PdfInkLayer({
     }
   };
 
+  // Critical for iPadOS Safari Jetsam: mount zero DOM canvases on unannotated pages in reading mode!
+  if (!hasStrokes && !active) return null;
+
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
-      <canvas
-        ref={committedRef}
-        style={{ width: `${width}px`, height: `${height}px` }}
-        className="pointer-events-none absolute inset-0"
-      />
-      <canvas
-        ref={liveRef}
-        style={{
-          width: `${width}px`,
-          height: `${height}px`,
-          touchAction: active ? 'none' : 'auto',
-          cursor: active ? (tool === 'eraser' ? 'cell' : 'crosshair') : 'default',
-        }}
-        className={`absolute inset-0 ${active ? 'pointer-events-auto' : 'pointer-events-none'}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishStroke}
-        onPointerCancel={finishStroke}
-      />
+      {hasStrokes && (
+        <canvas
+          ref={committedRef}
+          style={{ width: `${width}px`, height: `${height}px` }}
+          className="pointer-events-none absolute inset-0"
+        />
+      )}
+      {active && (
+        <canvas
+          ref={liveRef}
+          style={{
+            width: `${width}px`,
+            height: `${height}px`,
+            touchAction: 'none',
+            cursor: tool === 'eraser' ? 'cell' : 'crosshair',
+          }}
+          className="pointer-events-auto absolute inset-0"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishStroke}
+          onPointerCancel={finishStroke}
+        />
+      )}
     </div>
   );
 }

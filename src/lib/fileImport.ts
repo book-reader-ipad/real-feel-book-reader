@@ -65,6 +65,11 @@ async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
     );
   }
 
+  // Skip secondary full-PDF thumbnail parse for large PDFs (> 18 MB) to avoid double RAM spikes on iPad Safari
+  if (buffer.byteLength > 18 * 1024 * 1024) {
+    return {};
+  }
+
   try {
     const { openPdfLoadingTask, isPasswordPdfError } = await import('./pdfWorker');
     let opened: Awaited<ReturnType<typeof openPdfLoadingTask>>;
@@ -111,6 +116,9 @@ async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
         await p1.render({ canvasContext: ctx, viewport: scaledVp, canvas }).promise;
         coverDataUrl = canvas.toDataURL('image/jpeg', 0.82);
       }
+      // Explicitly reclaim thumbnail canvas GPU memory on iPadOS WebKit
+      canvas.width = 0;
+      canvas.height = 0;
       // Estimate word count lightly from page 1 & page 3
       const tc1 = await p1.getTextContent();
       const w1 = tc1.items

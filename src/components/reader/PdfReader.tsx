@@ -87,6 +87,7 @@ interface PageCanvasProps {
   onEraseStroke: (id: string) => void;
   onTextSelect: (pageNumber: number, text: string, x: number, y: number) => void;
   onTextExtracted: (pageNumber: number, fullText: string) => void;
+  onPageMeasured: (pageNumber: number, w: number, h: number) => void;
 }
 
 const EMPTY_STROKES: InkStrokeRecord[] = [];
@@ -142,13 +143,21 @@ const PdfPageSurface = memo(function PdfPageSurface({
   onEraseStroke,
   onTextSelect,
   onTextExtracted,
+  onPageMeasured,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const [rendering, setRendering] = useState(false);
 
   useEffect(() => {
-    if (!shouldRender || width <= 0 || height <= 0) return;
+    const canvas = canvasRef.current;
+    if (!shouldRender || width <= 0 || height <= 0) {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return;
+    }
     let cancelled = false;
     let renderTask: RenderTask | null = null;
 
@@ -159,26 +168,27 @@ const PdfPageSurface = memo(function PdfPageSurface({
         if (cancelled) return;
 
         const baseVp = page.getViewport({ scale: 1 });
+        onPageMeasured(pageNumber, baseVp.width, baseVp.height);
         const scale = width / baseVp.width;
         const vp = page.getViewport({ scale });
-        // Clamp backing canvas area below iPad Safari's 16.7M px limit so zoomed pages never go blank
-        const maxDprForSafari = Math.sqrt(15_500_000 / Math.max(1, vp.width * vp.height));
+        // Keep backing canvas well below iPadOS Safari's WebKit GPU memory ceiling (safe for 300+ page books)
+        const maxDprForSafari = Math.sqrt(4_800_000 / Math.max(1, vp.width * vp.height));
         const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDprForSafari));
 
-        const canvas = canvasRef.current;
-        if (!canvas) return;
+        const targetCanvas = canvasRef.current;
+        if (!targetCanvas) return;
         const targetW = Math.round(vp.width * dpr);
         const targetH = Math.round(vp.height * dpr);
-        canvas.width = targetW;
-        canvas.height = targetH;
-        canvas.style.width = `${width}px`;
-        canvas.style.height = `${height}px`;
+        targetCanvas.width = targetW;
+        targetCanvas.height = targetH;
+        targetCanvas.style.width = `${width}px`;
+        targetCanvas.style.height = `${height}px`;
 
-        const ctx = canvas.getContext('2d');
+        const ctx = targetCanvas.getContext('2d');
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        renderTask = page.render({ canvasContext: ctx, viewport: vp, canvas });
+        renderTask = page.render({ canvasContext: ctx, viewport: vp, canvas: targetCanvas });
         await renderTask.promise;
         if (cancelled) return;
 
@@ -221,8 +231,13 @@ const PdfPageSurface = memo(function PdfPageSurface({
     return () => {
       cancelled = true;
       renderTask?.cancel();
+      // Immediately release GPU canvas memory when page scrolls out of window (prevents iPad Safari Jetsam crash!)
+      if (canvasRef.current) {
+        canvasRef.current.width = 0;
+        canvasRef.current.height = 0;
+      }
     };
-  }, [pdf, pageNumber, width, height, shouldRender, onTextExtracted]);
+  }, [pdf, pageNumber, width, height, shouldRender, onTextExtracted, onPageMeasured]);
 
   const handleMouseUp = () => {
     if (inkActive) return;
@@ -399,29 +414,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         setPageSizes(initialSizes);
         setLoading(false);
 
-        // Measure remaining pages in parallel batches without blocking first paint
-        const limit = Math.min(doc.numPages, 48);
-        if (limit >= 2) {
-          const indices = Array.from({ length: limit - 1 }, (_, i) => i + 2);
-          void Promise.all(
-            indices.map(async (pageNum) => {
-              const p = await doc.getPage(pageNum);
-              const vp = p.getViewport({ scale: 1 });
-              return { pageNum, w: vp.width, h: vp.height };
-            }),
-          ).then((results) => {
-            if (cancelled) return;
-            const changed = results.some(
-              (r) => Math.abs(r.w - vp1.width) > 1 || Math.abs(r.h - vp1.height) > 1,
-            );
-            if (!changed) return;
-            setPageSizes((prev) => {
-              const next = [...prev];
-              for (const r of results) next[r.pageNum - 1] = { w: r.w, h: r.h };
-              return next;
-            });
-          });
-        }
+        // No 47-page concurrent getPage() stampede — individual pages measure lazily as they render!
 
         // Load outline / TOC
         let toc: TocItem[] = [];
@@ -726,6 +719,16 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     textCacheRef.current.set(pg, fullText);
   }, []);
 
+  const handlePageMeasured = useCallback((pg: number, w: number, h: number) => {
+    setPageSizes((prev) => {
+      const cur = prev[pg - 1];
+      if (!cur || (Math.abs(cur.w - w) <= 1 && Math.abs(cur.h - h) <= 1)) return prev;
+      const next = [...prev];
+      next[pg - 1] = { w, h };
+      return next;
+    });
+  }, []);
+
   const handleTextSelect = useCallback(
     (pg: number, text: string, x: number, y: number) => {
       onSelection({
@@ -840,13 +843,31 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
   const renderPageSlot = (pg: number | null, w: number, h: number, shouldRender: boolean) => {
     if (!pdf || pg === null) return <PdfFlyleaf nightInvert={nightInvert} />;
+    // Critical for iPadOS Safari memory safety: off-screen pages render ZERO <canvas> elements!
+    if (!shouldRender) {
+      return (
+        <div
+          className="mx-auto flex items-center justify-center rounded-lg text-xs"
+          style={{
+            width: `${w}px`,
+            height: `${h}px`,
+            backgroundColor: nightInvert ? '#181818' : '#fafaf8',
+            color: nightInvert ? '#6f6c68' : '#a09b91',
+            boxShadow: '0 10px 26px -18px rgba(0,0,0,0.2)',
+            contain: 'strict',
+          }}
+        >
+          Page {pg}
+        </div>
+      );
+    }
     return (
       <PdfPageSurface
         pdf={pdf}
         pageNumber={pg}
         width={w}
         height={h}
-        shouldRender={shouldRender}
+        shouldRender
         nightInvert={nightInvert}
         strokes={strokesByPage.get(pg) ?? EMPTY_STROKES}
         inkActive={inkMode}
@@ -857,6 +878,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         onEraseStroke={deleteInkStroke}
         onTextSelect={handleTextSelect}
         onTextExtracted={handleTextExtracted}
+        onPageMeasured={handlePageMeasured}
       />
     );
   };
@@ -975,6 +997,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             /* Type 1: Vertical scrolling stream of authentic open 2-page book spreads */
             <div className="mx-auto flex flex-col items-center gap-10 px-6">
               {spreads.map(([leftPg, rightPg], idx) => {
+                // Keep max 4 active canvases in spread-scroll (current + next/prev adjacent only when closest)
                 const near = Math.abs(idx - currentSpreadIdx) <= 1;
                 const slot =
                   renderedSizes[(leftPg ?? rightPg ?? 1) - 1] ?? spreadSlotSize;
@@ -1014,7 +1037,8 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             <div className="mx-auto flex flex-col items-center gap-6 px-4">
               {renderedSizes.map((sz, i) => {
                 const pg = i + 1;
-                const shouldRender = Math.abs(pg - currentPage) <= 2;
+                // Strictly max 3 active Retina PDF canvases in memory at once on iPad Safari
+                const shouldRender = Math.abs(pg - currentPage) <= 1;
                 return (
                   <div
                     key={pg}
