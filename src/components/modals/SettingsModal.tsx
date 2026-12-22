@@ -73,9 +73,12 @@ export function SettingsModal() {
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) {
+      input.value = '';
+      return;
+    }
     try {
       const text = await file.text();
       const payload = parseBackupJson(text);
@@ -93,6 +96,8 @@ export function SettingsModal() {
         description: err instanceof Error ? err.message : 'Invalid JSON backup file.',
         tone: 'error',
       });
+    } finally {
+      input.value = '';
     }
   };
 
@@ -406,9 +411,9 @@ export function SettingsModal() {
               <input
                 ref={importInputRef}
                 type="file"
-                accept="application/json,.json"
                 onChange={(e) => void handleImportFile(e)}
-                className="hidden"
+                className="sr-only"
+                aria-label="Import Folio JSON backup file"
               />
             </div>
           )}

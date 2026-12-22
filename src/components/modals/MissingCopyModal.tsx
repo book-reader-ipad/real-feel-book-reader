@@ -21,10 +21,13 @@ export function MissingCopyModal() {
   if (!book) return null;
 
   const handleSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await openFile(file, { expectedBookId: book.id });
+    const input = e.target;
+    const file = input.files?.[0];
+    try {
+      if (file) await openFile(file, { expectedBookId: book.id });
+    } finally {
+      input.value = '';
+    }
   };
 
   return (
@@ -86,9 +89,9 @@ export function MissingCopyModal() {
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain"
           onChange={(e) => void handleSelect(e)}
-          className="hidden"
+          className="sr-only"
+          aria-label="Re-select book file"
         />
       </div>
     </div>

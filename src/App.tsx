@@ -173,9 +173,9 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain"
         onChange={(e) => void handleFileChange(e)}
         className="sr-only"
+        aria-label="Choose a PDF, EPUB, or TXT book file"
       />
 
       {!readerOpen && (
