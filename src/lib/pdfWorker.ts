@@ -15,7 +15,6 @@ export function ensurePdfWorker(): typeof pdfjsLib {
 /**
  * Ensures PDF.js can fall back to its same-thread WorkerMessageHandler if an older
  * iPadOS Safari build, Private Browsing mode, or Content Blocker blocks module Workers.
- * Reuses the already-emitted workerUrl asset so zero extra bytes are bundled.
  */
 async function ensureFakeWorkerFallback(): Promise<void> {
   if (workerPreloaded) return;
@@ -53,16 +52,22 @@ export function isAbortPdfError(err: unknown): boolean {
 }
 
 /**
- * Opens a PDF from an ArrayBuffer copy with Safari-safe options:
- * - Legacy PDF.js build includes core-js polyfills for iPadOS 15–18 Safari
- * - useSystemFonts: true renders standard PDF fonts offline cleanly
- * - Automatic retry using same-thread worker if Web Worker initialization fails
+ * Opens a PDF from an ArrayBuffer copy with maximum iPadOS Safari / WebKit stability:
+ * - pdfjs-dist 4.10.38 legacy build (no bleeding-edge v6 APIs)
+ * - isOffscreenCanvasSupported: false (avoids WebKit OffscreenCanvas worker crashes)
+ * - isImageDecoderSupported: false (avoids WebKit ImageDecoder crashes/hangs)
+ * - isEvalSupported: false (satisfies strict CSP script-src 'self')
+ * - useSystemFonts: true (renders standard PDF fonts offline)
+ * - Automatic retry via same-thread fake worker if Web Worker init fails
  */
 export async function openPdfLoadingTask(buffer: ArrayBuffer) {
   const pdfjs = ensurePdfWorker();
   const createTask = (bytes: Uint8Array) =>
     pdfjs.getDocument({
       data: bytes,
+      isEvalSupported: false,
+      isOffscreenCanvasSupported: false,
+      isImageDecoderSupported: false,
       useSystemFonts: true,
       stopAtErrors: false,
     });

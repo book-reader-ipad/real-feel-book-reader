@@ -11,6 +11,7 @@ import {
   Trash2,
   History,
   CloudOff,
+  RefreshCw,
 } from 'lucide-react';
 import { useUiStore } from '../../store/useUiStore';
 import { usePrefsStore } from '../../store/usePrefsStore';
@@ -108,6 +109,21 @@ export function SettingsModal() {
     if (res.outcome === 'accepted') {
       setInstallPromptEvent(null);
       pushToast('Installed Folio on Home Screen', { tone: 'success' });
+    }
+  };
+
+  const handleResetAppCache = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } finally {
+      window.location.reload();
     }
   };
 
@@ -317,6 +333,32 @@ export function SettingsModal() {
                     </button>
                   )}
                 </div>
+              </div>
+
+              {/* Update / Clear SW Cache + Build Version */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
+                style={{
+                  backgroundColor: 'var(--app-surface)',
+                  border: '1px solid var(--app-border)',
+                }}
+              >
+                <div className="max-w-md">
+                  <p className="font-semibold">Force update app cache</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--app-muted)' }}>
+                    Clears the cached service worker and reloads the latest build. Your books,
+                    notes, highlights, and progress in IndexedDB stay untouched.{' '}
+                    <span className="tabular-nums font-semibold">Build: pdfjs-4.10-safari</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleResetAppCache()}
+                  className="press-scale hover-subtle inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-semibold"
+                  style={{ border: '1px solid var(--app-border)' }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh app
+                </button>
               </div>
 
               {/* Home Screen Install Card */}

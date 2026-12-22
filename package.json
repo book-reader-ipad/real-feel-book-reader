@@ -30,7 +30,7 @@
     "epubjs": "^0.3.93",
     "jszip": "^3.10.2",
     "lucide-react": "^1.95.0",
-    "pdfjs-dist": "^6.5.438",
+    "pdfjs-dist": "^4.10.38",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.1"

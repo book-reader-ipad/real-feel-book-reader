@@ -41,6 +41,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Precache woff2 (supported by every modern browser/iPad) and skip duplicate legacy .woff files
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,mjs,pdf,epub,txt}'],

@@ -9,7 +9,7 @@ import {
   useImperativeHandle,
 } from 'react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2, AlertTriangle, ExternalLink } from 'lucide-react';
 import { isAbortPdfError, isPasswordPdfError, openPdfLoadingTask } from '../../lib/pdfWorker';
 import { usePrefsStore } from '../../store/usePrefsStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -188,7 +188,7 @@ const PdfPageSurface = memo(function PdfPageSurface({
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        renderTask = page.render({ canvasContext: ctx, viewport: vp, canvas: targetCanvas });
+        renderTask = page.render({ canvasContext: ctx, viewport: vp });
         await renderTask.promise;
         if (cancelled) return;
 
@@ -343,6 +343,29 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   const [containerSize, setContainerSize] = useState({ w: 900, h: 720 });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [nativeViewerUrl, setNativeViewerUrl] = useState<string | null>(null);
+
+  const openNativePdfViewer = useCallback(() => {
+    const blob = new Blob([buffer], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    setNativeViewerUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return url;
+    });
+  }, [buffer]);
+
+  const closeNativePdfViewer = useCallback(() => {
+    setNativeViewerUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (nativeViewerUrl) URL.revokeObjectURL(nativeViewerUrl);
+    };
+  }, [nativeViewerUrl]);
 
   const [inkTool, setInkTool] = useState<InkTool>('pen');
   const [inkColor, setInkColor] = useState(INK_SWATCHES[1].value);
@@ -947,12 +970,56 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
   const nightInvert = pdfNightMode && !pdfOriginalColors;
 
+  if (nativeViewerUrl) {
+    return (
+      <div className="relative flex h-full w-full flex-col bg-[#1b1b1d]">
+        <div className="flex items-center justify-between gap-2 px-4 pt-16 pb-2 text-xs text-white/85">
+          <span>Native PDF viewer (Apple PDFKit · local blob, zero upload)</span>
+          <div className="flex items-center gap-2">
+            <a
+              href={nativeViewerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="press-scale inline-flex items-center gap-1 rounded-full bg-white/12 px-3 py-1 font-semibold text-white"
+            >
+              <ExternalLink className="h-3 w-3" /> Open tab
+            </a>
+            <button
+              type="button"
+              onClick={closeNativePdfViewer}
+              className="press-scale rounded-full bg-white/12 px-3 py-1 font-semibold text-white"
+            >
+              Back to Folio
+            </button>
+          </div>
+        </div>
+        <iframe
+          src={nativeViewerUrl}
+          title={book.title}
+          className="h-full w-full flex-1 border-0 bg-white"
+        />
+      </div>
+    );
+  }
+
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-sm" style={{ color: 'var(--app-muted)' }}>
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center text-sm" style={{ color: 'var(--app-muted)' }}>
           <Loader2 className="h-6 w-6 animate-spin" style={{ color: 'var(--app-accent)' }} />
           <span>Rendering PDF locally…</span>
+          <button
+            type="button"
+            onClick={openNativePdfViewer}
+            className="press-scale mt-2 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--app-accent-soft)',
+              color: 'var(--app-accent)',
+            }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>Open with native iPad viewer</span>
+          </button>
         </div>
       </div>
     );
@@ -970,6 +1037,15 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--app-muted)' }}>
             {error}
           </p>
+          <button
+            type="button"
+            onClick={openNativePdfViewer}
+            className="press-scale mt-5 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white"
+            style={{ backgroundColor: 'var(--app-accent)' }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>Open with native iPad viewer</span>
+          </button>
         </div>
       </div>
     );

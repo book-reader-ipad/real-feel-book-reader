@@ -113,7 +113,7 @@ async function renderPdfCoverThumbnail(buffer: ArrayBuffer): Promise<{
       canvas.height = Math.max(1, Math.round(scaledVp.height));
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        await p1.render({ canvasContext: ctx, viewport: scaledVp, canvas }).promise;
+        await p1.render({ canvasContext: ctx, viewport: scaledVp }).promise;
         coverDataUrl = canvas.toDataURL('image/jpeg', 0.82);
       }
       // Explicitly reclaim thumbnail canvas GPU memory on iPadOS WebKit
